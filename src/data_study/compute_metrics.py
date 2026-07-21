@@ -5,11 +5,11 @@ import numpy as np
 import cv2
 
 # Navigate Up 3 levels : data_study -> src -> Feature Analysis
-project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-if project_root not in sys.path and os.path.exists(os.path.join(project_root, "Feature_Analysis")):
+project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-import Feature_Analysis.src.utils.mediapipe_utils as mp_utils
+import src.utils.mediapipe_utils as mp_utils
 
 
 def compute_nose_length(facemesh, shape = None, pixel_coords: bool = True):
