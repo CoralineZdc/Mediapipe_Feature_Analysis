@@ -32,7 +32,7 @@ def suppress_stderr():
 model_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "face_landmarker.task")
 mp_facemesh = mp.solutions.face_mesh #type: ignore
 
-def root_path():
+def root_path() -> str:
     """Returns the root path of the project."""
     import os
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -47,6 +47,7 @@ def read_image(image_path: str) -> np.ndarray:
 
 
 def build_facemesh(image: np.ndarray, static_image_mode: bool = True):
+    """Builds the face mesh from the given image."""
     with suppress_stderr():
         facemesh = mp_facemesh.FaceMesh(static_image_mode=static_image_mode, max_num_faces=1, refine_landmarks=True, min_detection_confidence=0.5)
         results = facemesh.process(image)
@@ -94,6 +95,7 @@ def facemesh_to_array(facemesh, landmark_nums: Optional[list[int]] = None, conne
 
 
 def array_to_pixel_coordinates(landmarks: np.ndarray, shape: tuple[int, int, int], three_dimensional: bool = False):
+    """Converts the landmarks to pixel coordinates."""
     pixel_coordinates = []
     for landmark in landmarks:
         h, w, _ = shape
@@ -127,6 +129,7 @@ def blendshapes_to_dict(blendshapes):
         blendshape_dict[blendshape.category_name] = blendshape.score
     return blendshape_dict
 
+
 def build_blendshapes_dict(image: np.ndarray):
     """Builds a dictionary of blendshapes from the given image."""
     results = build_facemesh(image)
@@ -139,8 +142,7 @@ def build_blendshapes_dict(image: np.ndarray):
         return None
 
 
-
-def draw_landmarks(image: np.ndarray, image_name: str, facemesh, landmark_nums: Optional[list[int]] = None, thickness = 1, radius=1, line_color=(0, 255, 0), circle_color=(0, 0, 255)):
+def draw_landmarks(image: np.ndarray, image_name: str, facemesh, landmark_nums: Optional[list[int]] = None, thickness = 1, radius=1, line_color=(0, 255, 0), circle_color=(0, 0, 255)) -> np.ndarray:
     """Draws the landmarks on the image.
     If landmark_nums is provided, draws ONLY those points using OpenCV.
     Otherwise, draws the full face mesh using MediaPipe."""
@@ -186,7 +188,7 @@ def draw_landmarks(image: np.ndarray, image_name: str, facemesh, landmark_nums: 
         return image
 
 
-def get_landmark_index(landmark_name: str):
+def get_landmark_index(landmark_name: str) -> list[int]:
     """Returns the index of the given landmark name."""
     landmark_name = landmark_name.upper()
     LANDMARKS = {
@@ -206,7 +208,7 @@ def get_landmark_index(landmark_name: str):
     return list(set(itertools.chain(*LANDMARKS[landmark_name])))
 
 
-def get_connections_from_name(landmark_name: str):
+def get_connections_from_name(landmark_name: str) -> list[tuple[int, int]]:
     """Returns the connections of the given landmark name."""
     CONNECTIONS = {
         "LIPS": mp_facemesh.FACEMESH_LIPS,
@@ -225,7 +227,7 @@ def get_connections_from_name(landmark_name: str):
     return CONNECTIONS[landmark_name]
 
 
-def get_connections_from_indices(landmark_indices: list[int]):
+def get_connections_from_indices(landmark_indices: list[int]) -> list[tuple[int, int]]:
     """Returns the connections of the given landmark indices."""
     all_connections = list(mp_facemesh.FACEMESH_TESSELATION)
     connections = [conn for conn in all_connections if conn[0] in landmark_indices and conn[1] in landmark_indices]

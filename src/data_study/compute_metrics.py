@@ -3,6 +3,7 @@ import sys
 import argparse
 import numpy as np
 import cv2
+from typing import Optional
 
 # Navigate Up 3 levels : data_study -> src -> Feature Analysis
 project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -12,7 +13,7 @@ if project_root not in sys.path:
 import src.utils.mediapipe_utils as mp_utils
 
 
-def compute_nose_length(facemesh, shape = None, pixel_coords: bool = True):
+def compute_nose_length(facemesh, shape = None, pixel_coords: bool = True) -> Optional[np.floating]:
     """Computes the length of the nose based on the detected landmarks."""
     if not facemesh: return None
     if pixel_coords and shape is not None:
@@ -23,7 +24,7 @@ def compute_nose_length(facemesh, shape = None, pixel_coords: bool = True):
     return nose_length
 
 
-def compute_lip_aperture(facemesh, nose_length):
+def compute_lip_aperture(facemesh, nose_length) -> tuple[Optional[np.floating], Optional[np.floating]]:
     """Computes the ratio of the distance between the upper and lower lips to the distance between the eyes."""
     if not facemesh: return None, None
 
@@ -34,7 +35,7 @@ def compute_lip_aperture(facemesh, nose_length):
 
 
 
-def normalize_pitch(pitch):
+def normalize_pitch(pitch) -> float:
     """
     Normalize the pitch angle to be within the range of [-90, 90].
 
@@ -62,17 +63,8 @@ def normalize_pitch(pitch):
     return pitch
 
 
-def compute_head_pose(facemesh, shape):
+def compute_head_pose(facemesh, shape) -> tuple[Optional[float], Optional[np.floating], Optional[np.floating]]:
     """Estimates the head pose based on the detected landmarks."""
-    """right_eye, left_eye, nose_tip, chin = landmarks_to_list(landmarks, landmark_nums=[33, 263, 1, 152]) if landmarks else (None, None, None, None)
-    if any(l is None for l in [right_eye, left_eye, nose_tip, chin]):
-        print("Insufficient landmarks for head pose estimation.")
-        return None, None, None
-    roll = np.arctan2(left_eye[1] - right_eye[1], left_eye[0] - right_eye[0])
-    pitch = np.arctan2(nose_tip[1] - chin[1], nose_tip[2] - chin[2])
-    yaw = np.arctan2(left_eye[0] - right_eye[0], left_eye[2] - right_eye[2])
-    return roll, pitch, yaw"""
-
     face3Dmodel = np.array([
         (0.0, 0.0, 0.0),  # Nose tip
         (0.0, -330.0, -65.0),  # Chin
@@ -126,7 +118,7 @@ def compute_head_pose(facemesh, shape):
     return pitch, yaw, roll
 
 
-def compute_eye_angle(facemesh, shape, left: bool = True):
+def compute_eye_angle(facemesh, shape, left: bool = True) -> tuple[Optional[np.floating], Optional[str], Optional[np.floating]]:
     if left:
         iris_indices = mp_utils.get_landmark_index("left_iris")
         eye_corners_indices = [362, 263]
@@ -165,7 +157,11 @@ def compute_eye_angle(facemesh, shape, left: bool = True):
                 direction = "down"
     return angle, direction, normalized_dist_to_eye_center
 
+
 def main():
+    """
+    Main function to compute metrics for a given image.
+    """
     args = build_parser()
     data_dir = args.data_dir
     image_name = args.image_name
@@ -195,11 +191,13 @@ def main():
     print(f"Left Eye Angle: {angle_left_eye:5.2f}°, Direction: {direction_left_eye}, Distance: {dist_to_eye_center_left*100:.2f}%")
     print(f"Right Eye Angle: {angle_right_eye:5.2f}°, Direction: {direction_right_eye}, Distance: {dist_to_eye_center_right*100:.2f}%")
 
+
 def build_parser():
     parser = argparse.ArgumentParser(description="Compute metrics for feature analysis.")
     parser.add_argument("--data_dir", type=str, default="./Data/Children", help="Path to the directory containing the images.")
     parser.add_argument("--image_name", type=str, required=True, help="Name of the image file (without extension) to process.")
     return parser.parse_args()
+
 
 if __name__ == "__main__":
     main()
