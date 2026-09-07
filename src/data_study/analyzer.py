@@ -54,6 +54,10 @@ class BaseDatasetAnalyzer(ABC):
         if (self.log or self.summary or self.plot) and not os.path.exists(self.output_dir):
             os.makedirs(self.output_dir)
 
+        self.categorical_indices = [FeatureIndex.IMAGE, FeatureIndex.LEFT_EYE_DIRECTION, FeatureIndex.RIGHT_EYE_DIRECTION]
+        self.numeric_indices = [i for i in range(len(FEATURE_NAMES)) if i not in self.categorical_indices]
+        self.numeric_names = [FEATURE_NAMES[i] for i in self.numeric_indices]
+
         self.detector = mp_utils.FaceLandmarkerDetector()
 
 
@@ -92,12 +96,10 @@ class BaseDatasetAnalyzer(ABC):
 
     def save_summary_stats(self, output_array: np.ndarray, prefix: str) -> dict:
         """Computes and saves summary statistics for the analyzed dataset."""
-        categorical_indices = [FeatureIndex.IMAGE, FeatureIndex.LEFT_EYE_DIRECTION, FeatureIndex.RIGHT_EYE_DIRECTION]
-        numeric_indices = [i for i in range(len(FEATURE_NAMES)) if i not in categorical_indices]
-        numeric_names = [FEATURE_NAMES[i] for i in numeric_indices]
-        numeric_data = output_array[:, numeric_indices].astype(float)
 
-        summary_stats = stats_utils.compute_matrix_stats(numeric_data, numeric_names)
+        numeric_data = output_array[:, self.numeric_indices].astype(float)
+
+        summary_stats = stats_utils.compute_matrix_stats(numeric_data, self.numeric_names)
         if self.summary and summary_stats:
             summary_path = os.path.join(self.output_dir, f"summary_{prefix}_{self.dataset_name}.csv")
             with open(summary_path, 'w', newline='') as f:
@@ -200,8 +202,10 @@ class ImageDatasetAnalyzer(BaseDatasetAnalyzer):
         plot_dir = os.path.join(self.output_dir, f"plots_images_{self.dataset_name}")
         os.makedirs(plot_dir, exist_ok=True)
 
-        for i, feature in enumerate(FEATURE_NAMES[1:], start=1):  # Skip IMAGE column
+        for i, feature in zip(self.numeric_indices, self.numeric_names):
             values = dataset_matrix[:, i].astype(float)
+            values = values[~np.isnan(values)]  # Filter out NaN values
+            if values.size == 0: continue  # Skip plotting if no valid values
             plot_path = os.path.join(plot_dir, f"histogram_{feature}_{self.dataset_name}.png")
             stats_utils.plot(values, plot_type="histogram", title=f"{feature.replace('_', ' ').title()} Histogram",
                              xlabel=feature.replace('_', ' ').title(), ylabel="Frequency", bins=self.histogram_bins,
