@@ -1,6 +1,6 @@
 import argparse
 import sys
-from src.data_study.analyzer import ImageDatasetAnalyzer, VideoDatasetAnalyzer
+from src.data.analyzer import ImageDatasetAnalyzer, VideoDatasetAnalyzer
 
 
 def build_parser():
