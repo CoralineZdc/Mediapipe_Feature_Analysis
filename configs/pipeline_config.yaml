@@ -1,0 +1,25 @@
+calibration:
+  window_seconds: 3.0
+
+pyod_engine:
+  method: ecod
+  contamination: 0.05
+
+posture_engine:
+  pitch_threshold_deg: 12.0
+  gaze_distance_weight: 0.4
+
+temporal_engine:
+  n_components: 2
+
+fusion:
+  weights:
+    lip_biting: 0.4
+    looking_down: 0.3
+    dissociation: 0.3
+
+event_extraction:
+  threshold: 0.65
+  min_event_sec: 1.0
+  merge_gap_sec: 1.5
+  padding_sec: 0.5

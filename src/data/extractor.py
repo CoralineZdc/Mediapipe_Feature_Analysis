@@ -151,9 +151,10 @@ class FaceLandmarkerDetector:
 
     def close(self) -> None:
         """Explicitly release underlying MediaPipe landmarker resources."""
-        if hasattr(self, "_landmarker") and self._landmarker is not None:
-            self._landmarker.close()
-            self._landmarker = None
+        landmarker = getattr(self, "landmarker", None)
+        if landmarker is not None:
+            landmarker.close()
+            self.landmarker = None
 
 
     def __enter__(self):
@@ -180,7 +181,7 @@ def get_global_detector() -> FaceLandmarkerDetector:
 
 
 # Global I/O and Utility Functions
-def read_image(image_path: path) -> np.ndarray:
+def read_image(image_path: Union[str, Path]) -> np.ndarray:
     image = cv2.imread(image_path)
     if image is None:
         raise FileNotFoundError(f"Image not found at {image_path}")

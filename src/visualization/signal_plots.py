@@ -3,10 +3,13 @@ from pathlib import Path
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
-from typing import Optional, Union, Sequence, List, Dict
+from typing import Optional, Union, Sequence, List, Dict, Tuple
 import seaborn as sns
 import pandas as pd
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 
+from src.utils.logging_utils import setup_logger
 
 # Color mapping for categorical Eye Directions
 EYE_DIR_COLORS = {
@@ -235,3 +238,222 @@ def plot_stacked_shaded_timeseries(
     plt.tight_layout()
 
     _prepare_and_save(fig, save_path)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+logger = setup_logger("SignalPlots")
+
+
+def plot_pipeline_signals_matplotlib(
+    scores_dict: Dict[str, np.ndarray],
+    fused_scores: np.ndarray,
+    fps: float = 30.0,
+    events: Optional[List[Dict]] = None,
+    calibration_window: Optional[Tuple[int, int]] = None,
+    save_path: Optional[Union[str, Path]] = None,
+    show: bool = False
+) -> plt.Figure:
+    """
+    Renders static multi-panel Matplotlib figure illustrating component scores,
+    fused anomaly probabilities, and sliced event windows.
+
+    Parameters
+    ----------
+    scores_dict : Dict[str, np.ndarray]
+        Dictionary mapping engine names to 1D continuous score streams.
+    fused_scores : np.ndarray
+        Final sigmoidal fused score stream across frames.
+    fps : float
+        Video frame rate to calculate time axis in seconds.
+    events : Optional[List[Dict]]
+        List of extracted event dictionaries with 'start_frame' and 'end_frame'.
+    calibration_window : Optional[Tuple[int, int]]
+        Start and end frame indices of the quiet calibration window.
+    save_path : Optional[Union[str, Path]]
+        Destination path to export high-DPI plot image.
+    show : bool
+        Whether to display the plot immediately via plt.show().
+
+    Returns
+    -------
+    plt.Figure
+        Matplotlib figure object.
+    """
+    num_frames = len(fused_scores)
+    time_axis = np.arange(num_frames) / fps
+
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 8), sharex=True, gridspec_kw={"height_ratios": [2, 1]})
+
+    # Panel 1: Stage 2 Component Scores
+    for name, stream in scores_dict.items():
+        ax1.plot(time_axis, stream, label=name.replace("_", " ").title(), alpha=0.8, linewidth=1.5)
+
+    if calibration_window:
+        c_start, c_end = calibration_window
+        ax1.axvspan(c_start / fps, c_end / fps, color="gray", alpha=0.2, label="Calibration Window")
+
+    ax1.set_ylabel("Component Probability Score", fontsize=11)
+    ax1.set_title("Stage 2 Model Inference Scores across Time", fontsize=13, fontweight="bold")
+    ax1.legend(loc="upper right")
+    ax1.grid(True, linestyle="--", alpha=0.5)
+
+    # Panel 2: Stage 3 Fused Score & Event Intervals
+    ax2.plot(time_axis, fused_scores, color="crimson", linewidth=2.0, label="Fused Composite Score")
+    ax2.axhline(0.65, color="black", linestyle=":", alpha=0.7, label="Event Threshold (0.65)")
+
+    if events:
+        for ev in events:
+            ev_start = ev["start_frame"] / fps
+            ev_end = ev["end_frame"] / fps
+            ax2.axvspan(ev_start, ev_end, color="red", alpha=0.3)
+            ax2.text(
+                (ev_start + ev_end) / 2.0,
+                0.85,
+                f"Ev #{ev.get('event_id', '')}",
+                horizontalalignment="center",
+                fontsize=9,
+                fontweight="bold",
+                color="darkred"
+            )
+
+    ax2.set_xlabel("Time (seconds)", fontsize=11)
+    ax2.set_ylabel("Fused Score", fontsize=11)
+    ax2.set_ylim(-0.05, 1.05)
+    ax2.set_title("Stage 3 Fused Anomaly Curve & Extracted Peak Intervals", fontsize=13, fontweight="bold")
+    ax2.legend(loc="upper right")
+    ax2.grid(True, linestyle="--", alpha=0.5)
+
+    plt.tight_layout()
+
+    if save_path:
+        out_path = Path(save_path).resolve()
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        plt.savefig(out_path, dpi=300, bbox_inches="tight")
+        logger.info(f"Saved signal plot to: {out_path}")
+
+    if show:
+        plt.show()
+
+    return fig
+
+
+def build_interactive_plotly_dashboard(
+    scores_dict: Dict[str, np.ndarray],
+    fused_scores: np.ndarray,
+    fps: float = 30.0,
+    events: Optional[List[Dict]] = None
+) -> go.Figure:
+    """
+    Constructs an interactive two-panel Plotly figure suitable for Streamlit web apps.
+
+    Parameters
+    ----------
+    scores_dict : Dict[str, np.ndarray]
+        Dictionary mapping engine names to 1D continuous score streams.
+    fused_scores : np.ndarray
+        Final sigmoidal fused score stream across frames.
+    fps : float
+        Video frame rate.
+    events : Optional[List[Dict]]
+        List of event dictionaries with start_frame and end_frame indices.
+
+    Returns
+    -------
+    go.Figure
+        Interactive Plotly Graph Object.
+    """
+    num_frames = len(fused_scores)
+    time_axis = np.arange(num_frames) / fps
+
+    fig = make_subplots(
+        rows=2,
+        cols=1,
+        shared_xaxes=True,
+        vertical_spacing=0.1,
+        subplot_titles=("Individual Inference Engine Streams", "Fused Anomaly Probabilities & Extracted Events")
+    )
+
+    # Subplot 1: Component streams
+    for name, stream in scores_dict.items():
+        fig.add_trace(
+            go.Scatter(
+                x=time_axis,
+                y=stream,
+                mode="lines",
+                name=name.replace("_", " ").title()
+            ),
+            row=1, col=1
+        )
+
+    # Subplot 2: Fused scores
+    fig.add_trace(
+        go.Scatter(
+            x=time_axis,
+            y=fused_scores,
+            mode="lines",
+            name="Fused Anomaly Score",
+            line=dict(color="red", width=2.5)
+        ),
+        row=2, col=1
+    )
+
+    # Add threshold reference line
+    fig.add_shape(
+        type="line",
+        x0=0, x1=time_axis[-1] if len(time_axis) > 0 else 1,
+        y0=0.65, y1=0.65,
+        line=dict(color="black", dash="dash"),
+        row=2, col=1
+    )
+
+    # Add shaded event regions
+    if events:
+        for ev in events:
+            ev_start = ev["start_frame"] / fps
+            ev_end = ev["end_frame"] / fps
+            fig.add_vrect(
+                x0=ev_start,
+                x1=ev_end,
+                fillcolor="red",
+                opacity=0.25,
+                line_width=0,
+                annotation_text=f"Event {ev.get('event_id', '')}",
+                annotation_position="top left",
+                row=2, col=1
+            )
+
+    fig.update_layout(
+        height=600,
+        title_text="Feature Analysis Signal Inspection Dashboard",
+        template="plotly_white",
+        hovermode="x unified"
+    )
+    fig.update_xaxes(title_text="Time (seconds)", row=2, col=1)
+    fig.update_yaxes(title_text="Score", range=[-0.05, 1.05])
+
+    return fig

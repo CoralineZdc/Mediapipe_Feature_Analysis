@@ -29,7 +29,7 @@ def compute_lip_aperture(
     ) -> tuple[Optional[float], Optional[float]]:
     """Computes the ratio of the distance between the upper and lower lips to the distance between the eyes."""
     landmarks_np = target.landmarks_np if isinstance(target, FaceAnalysisResult) else target
-    if landmarks_np is None or nose_length <= 0: 
+    if landmarks_np is None:
         return None, None
 
     if nose_length is None or nose_length <= 0:

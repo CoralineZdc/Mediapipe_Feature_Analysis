@@ -15,6 +15,54 @@ import src.features.metrics as metrics
 import src.visualization.signal_plots as signal_plots
 
 
+class DatasetManager:
+    """Load one extracted feature Parquet file in the pipeline's canonical order."""
+
+    def __init__(self, parquet_path: Union[str, Path]):
+        self.parquet_path = Path(parquet_path).resolve()
+        if not self.parquet_path.exists():
+            raise FileNotFoundError(f"Feature Parquet file not found: {self.parquet_path}")
+
+        self.df = pl.read_parquet(self.parquet_path)
+        missing = [name for name in FEATURE_NAMES if name not in self.df.columns]
+        if missing:
+            raise ValueError(
+                f"Feature Parquet file is missing required columns: {', '.join(missing)}"
+            )
+
+    def get_feature_matrix(self) -> np.ndarray:
+        """Return all facial features as a float matrix in ``FeatureIndex`` order."""
+        values = self.df.select(FEATURE_NAMES).to_numpy()
+        for index in CATEGORICAL_INDICES:
+            column = values[:, int(index)]
+            values[:, int(index)] = [
+                DIRECTION_CODES.get(value.lower(), np.nan)
+                if isinstance(value, str) else (np.nan if value is None else value)
+                for value in column
+            ]
+        return np.asarray(values, dtype=np.float32)
+
+    def compute_velocity_matrix(self) -> np.ndarray:
+        """Return first temporal derivatives for the numeric feature columns."""
+        matrix = self.get_feature_matrix()[:, NUMERIC_INDICES]
+        if matrix.shape[0] == 0:
+            return np.empty((0, len(NUMERIC_INDICES)), dtype=np.float32)
+        if matrix.shape[0] == 1:
+            return np.zeros_like(matrix, dtype=np.float32)
+
+        filled = matrix.astype(np.float64, copy=True)
+        for column_index in range(filled.shape[1]):
+            column = filled[:, column_index]
+            valid = np.isfinite(column)
+            if not np.any(valid):
+                filled[:, column_index] = 0.0
+            elif not np.all(valid):
+                positions = np.arange(len(column))
+                column[~valid] = np.interp(positions[~valid], positions[valid], column[valid])
+
+        return np.gradient(filled, axis=0).astype(np.float32)
+
+
 class FeatureIndex(IntEnum):
     """Enum for numeric feature indices in the analysis matrices."""
     HORIZONTAL_LIP_APERTURE = 0
@@ -33,6 +81,8 @@ class FeatureIndex(IntEnum):
 
 FEATURE_NAMES = [e.name.lower() for e in FeatureIndex]
 CATEGORICAL_INDICES = [FeatureIndex.LEFT_EYE_DIRECTION, FeatureIndex.RIGHT_EYE_DIRECTION]
+NUMERIC_INDICES = [i for i in range(len(FEATURE_NAMES)) if i not in CATEGORICAL_INDICES]
+DIRECTION_CODES = {"center": 0.0, "down": 1.0, "up": 2.0, "left": 3.0, "right": 4.0}
 
 
 class BaseDatasetAnalyzer(ABC):
@@ -71,6 +121,7 @@ class BaseDatasetAnalyzer(ABC):
         """Lazy-loading proxy to ensure parsing happens once across subclasses."""
         if self._data is None:
             self._data = self._parse_dataset()
+        assert self._data is not None
         return self._data
 
 
@@ -131,7 +182,9 @@ class BaseDatasetAnalyzer(ABC):
             return False
 
         nose_length = metrics.compute_nose_length(result.landmarks_np, shape=image.shape)
-        h_lip, v_lip = metrics.compute_lip_aperture(result.landmarks_np, nose_length)
+        h_lip, v_lip = metrics.compute_lip_aperture(
+            result.landmarks_np, shape=image.shape, nose_length=nose_length
+        )
         pitch, yaw, roll = metrics.compute_head_pose(result.landmarks_np, image.shape)
 
         angle_l, dir_l, dist_l = metrics.compute_eye_angle(result.landmarks_np, image.shape, left=True)
@@ -143,10 +196,10 @@ class BaseDatasetAnalyzer(ABC):
         output_array[FeatureIndex.YAW] = yaw
         output_array[FeatureIndex.ROLL] = roll
         output_array[FeatureIndex.LEFT_EYE_ANGLE] = angle_l
-        output_array[FeatureIndex.LEFT_EYE_DIRECTION] = dir_l
+        output_array[FeatureIndex.LEFT_EYE_DIRECTION] = DIRECTION_CODES.get(dir_l or "", np.nan)
         output_array[FeatureIndex.LEFT_EYE_DISTANCE] = dist_l
         output_array[FeatureIndex.RIGHT_EYE_ANGLE] = angle_r
-        output_array[FeatureIndex.RIGHT_EYE_DIRECTION] = dir_r
+        output_array[FeatureIndex.RIGHT_EYE_DIRECTION] = DIRECTION_CODES.get(dir_r or "", np.nan)
         output_array[FeatureIndex.RIGHT_EYE_DISTANCE] = dist_r
 
         blendshapes = getattr(result, "blendshapes", {}) or {}
@@ -519,8 +572,9 @@ class VideoDatasetAnalyzer(BaseDatasetAnalyzer):
                 if not ret: break
 
                 if frame_idx % self.frame_stride == 0:
-                    if self.extract_frame_features(frame, row_buffer):
-                        matrix_buffer.append(row_buffer.copy())
+                    frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    self.extract_frame_features(frame_rgb, row_buffer)
+                    matrix_buffer.append(row_buffer.copy())
 
                 frame_idx += 1
 
